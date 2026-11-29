@@ -699,6 +699,20 @@
   }
   rollDay();
 
+  /* one-shot gift link: ?gift=YYYYMMDD gives one extra draw that day (once) */
+  (function giftLink(){
+    var key = new URLSearchParams(location.search).get('gift');
+    if(key === null) return;
+    try{
+      if(key === today().replace(/-/g, '') && localStorage.getItem('soygacha_gift_v1') !== key && draw.n > 0){
+        draw.n = draw.n - 1;
+        save(K_DRAW, draw);
+        localStorage.setItem('soygacha_gift_v1', key);   // marked only when actually granted
+      }
+    }catch(e){}
+    if(history.replaceState) history.replaceState(null, '', location.pathname);
+  })();
+
   document.addEventListener('visibilitychange', function(){
     if(document.visibilityState === 'visible'){ if(rollDay()) render(); }
   });
