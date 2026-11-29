@@ -465,6 +465,20 @@
   .empty .etxt span{display:block;margin-top:7px;font-size:14px;font-weight:800;letter-spacing:-.2px;color:#cba8e0}
   .foot{grid-column:1/-1;margin-top:12px;padding:6px 2px 0;text-align:center;font-size:12.5px;font-weight:800;
     color:#c9a6e0;letter-spacing:-.2px;line-height:1.5}
+  /* 미해금 ? 카드 티저: 아래로 갈수록 배경 속으로 사라진다 */
+  .teaser{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;pointer-events:none;
+    -webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,.75) 0%,rgba(0,0,0,.35) 55%,rgba(0,0,0,0) 100%);
+    mask-image:linear-gradient(to bottom,rgba(0,0,0,.75) 0%,rgba(0,0,0,.35) 55%,rgba(0,0,0,0) 100%)}
+  .emptywrap{position:relative;grid-column:1/-1;width:100%}
+  .cell.tc{pointer-events:none}
+  .etxt2{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;pointer-events:none;gap:7px;padding:0 8px}
+  .etxt2:before{content:"";position:absolute;left:50%;top:50%;width:min(82vw,320px);height:184px;
+    transform:translate(-50%,-50%);border-radius:50%;
+    background:radial-gradient(closest-side,rgba(30,10,50,.97) 0%,rgba(30,10,50,.88) 46%,rgba(30,10,50,.5) 72%,rgba(30,10,50,0) 100%)}
+  .etxt2 b{position:relative;font-size:20px;font-weight:900;letter-spacing:-.5px;line-height:1.4;color:#ffe4f8;
+    text-shadow:0 2px 6px rgba(10,0,20,.95),0 0 18px rgba(255,120,205,.4)}
+  .etxt2 span{position:relative;font-size:14px;font-weight:800;letter-spacing:-.2px;color:#d6b8ea}
 
   /* ---------- dex detail ---------- */
   #detail{padding:0;align-items:stretch;justify-content:stretch;
@@ -1409,15 +1423,43 @@
       if(c) mine.push(c);
     }
 
+    var remaining = tot - mine.length;
+
+    /* 미해금 ? 카드 티저: 아래로 갈수록 그라데이션으로 사라진다
+       (줄마다 자기 높이에 해당하는 구간의 투명도를 계산해 붙여, 그리드 흐름을 이어 가며 한 번에 흐려진다) */
+    function fadeVal(v){
+      return v <= 0.55 ? (0.75 - (0.4 * (v / 0.55))) : (0.35 * (1 - ((v - 0.55) / 0.45)));
+    }
+    function teaserMask(row, rows){
+      var a = fadeVal(row / rows).toFixed(3), b = fadeVal((row + 1) / rows).toFixed(3);
+      var g = 'linear-gradient(to bottom,rgba(0,0,0,' + a + ') 0%,rgba(0,0,0,' + b + ') 100%)';
+      return '-webkit-mask-image:' + g + ';mask-image:' + g;
+    }
+    function teaserBox(count){
+      var box = document.createElement('div');
+      box.className = 'teaser';
+      box.setAttribute('aria-hidden','true');
+      for(var k = 0; k < count; k++){
+        var d = document.createElement('div');
+        d.className = 'cell locked';
+        d.innerHTML = '<span>?</span>';
+        box.appendChild(d);
+      }
+      return box;
+    }
+
     if(!mine.length){
+      // 0장일 때도 미해금 ? 카드가 스르륵 사라지는 위에 안내가 어우러지게
       grid.className = 'grid emptygrid';
-      var empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.innerHTML =
-        '<div class="ebox" aria-hidden="true"><b>?</b></div>' +
-        '<div class="etxt"><b>아직 모은 카드가 없어요!</b><span>카드를 뽑아 보세요</span></div>';
-      grid.appendChild(empty);
       $('dexTip').hidden = true;
+      var wrap = document.createElement('div');
+      wrap.className = 'emptywrap';
+      if(remaining > 0) wrap.appendChild(teaserBox(Math.min(remaining, 9)));
+      var empty = document.createElement('div');
+      empty.className = 'etxt2';
+      empty.innerHTML = '<b>아직 모은 카드가 없어요!</b><span>카드를 뽑아 보세요</span>';
+      wrap.appendChild(empty);
+      grid.appendChild(wrap);
     } else {
       grid.className = 'grid';
       $('dexTip').hidden = false;
@@ -1431,10 +1473,25 @@
         cell.addEventListener('click', function(){ openDetail(c); });
         grid.appendChild(cell);
       });
+      // 지금 줄을 채우고 2~3줄 더, 최대 9개까지만(남은 수만큼) — 해금된 카드 바로 뒤로 이어 붙인다
+      if(remaining > 0){
+        var rowFill = (3 - (mine.length % 3)) % 3;
+        var teaserN = Math.min(remaining, rowFill + (rowFill ? 6 : 9));
+        var startRow = rowFill ? 1 : 0;
+        var rows = startRow + Math.ceil(Math.max(0, teaserN - rowFill) / 3);
+        for(var k = 0; k < teaserN; k++){
+          var row = k < rowFill ? 0 : (startRow + Math.floor((k - rowFill) / 3));
+          var d = document.createElement('div');
+          d.className = 'cell locked tc';
+          d.setAttribute('aria-hidden','true');
+          d.style.cssText = teaserMask(row, rows);
+          d.innerHTML = '<span>?</span>';
+          grid.appendChild(d);
+        }
+      }
       var foot = document.createElement('div');
       foot.className = 'foot';
-      var more = tot - mine.length;
-      foot.textContent = more > 0 ? (more + '종 더 모을 수 있어요') : '여기 친구들은 다 만났어요!';
+      foot.textContent = remaining > 0 ? (remaining + '종 더 모을 수 있어요') : '여기 친구들은 다 만났어요!';
       grid.appendChild(foot);
     }
     grid.scrollTop = 0;
