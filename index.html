@@ -143,7 +143,7 @@
   /* ---------- wish cutscene ---------- */
   #wishFx{position:fixed;inset:0;z-index:45;overflow:hidden;pointer-events:none;opacity:0;contain:layout paint;
     background:linear-gradient(180deg,#FFF8FD 0%,#F7F1FF 46%,#EFF8FF 78%,#FFF7EA 100%);
-    transition:opacity .22s ease;will-change:opacity}
+    transition:opacity .07s linear;will-change:opacity}
   #wishFx.on{opacity:1;pointer-events:auto}
   #wishFx.fade{opacity:0}
   #wishFx .wsky{position:absolute;inset:0;opacity:0;animation:wskyIn .35s ease forwards;
@@ -851,6 +851,7 @@
     host.appendChild(frag);
   }
 
+  var wishBtn = null;
   function playWish(ch){
     wishChar = ch;
     var w = $('wishFx');
@@ -1002,12 +1003,15 @@
     var cx = rect.left + rect.width/2, cy = rect.top + rect.height/2;
 
     SND.unlock();
-    btn.classList.add('flipped');
+    // 앞면은 절대 미리 뒤집지 않는다(스포일러 차단). 카드는 뒷면 그대로 살짝 떠오르기만.
+    wishBtn = btn;
+    var wrap = btn.closest ? btn.closest('.cardwrap') : null;
+    if(wrap) wrap.classList.add('lift');
     burst(cx, cy, 0.7);
     SND.sweep();
     if(navigator.vibrate){ try{ navigator.vibrate(14); }catch(e){} }
 
-    setTimeout(function(){ playWish(ch); }, 130);
+    playWish(ch);
   }
 
   /* ---------------- reveal ---------------- */
@@ -1034,6 +1038,15 @@
     burst(vw/2, vh*0.42, 1.35);
 
     $('reveal').hidden = false;
+    // 모달이 화면을 덮은 뒤에야 덱 카드를 앞면으로 맞춰 둔다(스포일러 차단)
+    if(wishBtn){
+      try{
+        var bw = wishBtn.closest ? wishBtn.closest('.cardwrap') : null;
+        if(bw) bw.classList.remove('lift');
+        wishBtn.classList.add('flipped');
+      }catch(e){}
+      wishBtn = null;
+    }
     ambientOn();
     $('rClose').textContent = (remaining() > 0 && collected.length < TOTAL) ? '다음 카드' : '확인';
     $('rClose').focus({preventScroll:true});
