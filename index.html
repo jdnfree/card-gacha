@@ -231,6 +231,21 @@
     100%{transform:translate3d(var(--tx),var(--ty),0) scale(.32) rotate(var(--r2));opacity:0}}
   #wishFx .wspk svg,#wishFx .wbp svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 5px rgba(255,150,200,.35))}
 
+  /* ---------- wish cutscene : video (dragon village 3) ---------- */
+  #wishVidWrap{position:fixed;inset:0;z-index:45;overflow:hidden;background:#07060d;
+    opacity:0;pointer-events:none;contain:layout paint;
+    transition:opacity .12s linear;will-change:opacity}
+  #wishVidWrap.on{opacity:1;pointer-events:auto}
+  #wishVidWrap.hide{opacity:0;transition:opacity .22s ease}
+  #wishVid{position:absolute;inset:0;width:100%;height:100%;display:block;
+    object-fit:cover;object-position:50% 50%;background:#07060d}
+  #wishVidWrap .vskip{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);
+    text-align:center;font-size:12.5px;font-weight:700;letter-spacing:-.2px;
+    color:rgba(255,255,255,.66);text-shadow:0 1px 6px rgba(0,0,0,.6);
+    opacity:0;transition:opacity .5s ease .7s;pointer-events:none}
+  #wishVidWrap.on .vskip{opacity:1}
+  #wishVidWrap.wh .vskip{color:rgba(90,70,90,.55);text-shadow:none;transition:color .2s ease}
+
   /* ---------- modals ---------- */
   .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
     background:radial-gradient(circle at 50% 34%,#FFFFFF 0%,rgba(255,253,255,.99) 34%,rgba(255,247,251,.985) 66%,rgba(245,251,255,.99) 100%);
@@ -363,6 +378,12 @@
 </main>
 
 <div class="fx" id="fx"></div>
+
+<!-- wish cutscene : video (웹 배포판) -->
+<div id="wishVidWrap" hidden aria-hidden="true">
+  <video id="wishVid" playsinline webkit-playsinline preload="auto" muted></video>
+  <div class="vskip" id="vSkip">터치해서 건너뛰기</div>
+</div>
 
 <!-- wish cutscene -->
 <div class="wish" id="wishFx" hidden aria-hidden="true">
@@ -699,15 +720,25 @@
   }
   rollDay();
 
-  /* one-shot gift link: ?gift=YYYYMMDD gives one extra draw that day (once) */
+  /* one-shot gift link: ?gift=YYYYMMDD (or YYYYMMDD_2, ...) gives one extra draw that day */
   (function giftLink(){
     var key = new URLSearchParams(location.search).get('gift');
-    if(key === null) return;
+    if(key === null){ return; }
+    var day = today().replace(/-/g, '');
     try{
-      if(key === today().replace(/-/g, '') && localStorage.getItem('soygacha_gift_v1') !== key && draw.n > 0){
+      var raw = localStorage.getItem('soygacha_gift_v1');
+      var used = [];
+      if(raw){
+        if(raw.charAt(0) === '['){ try{ used = JSON.parse(raw); }catch(e){ used = []; } }
+        else used = raw.split(',');
+        if(!Array.isArray(used)) used = [];
+      }
+      // 오늘 날짜로 시작하는 키만 유효(20261129, 20261129_2, ...). 쓴 키만 기억해 중복만 막는다.
+      if(key.indexOf(day) === 0 && used.indexOf(key) < 0 && draw.n > 0){
         draw.n = draw.n - 1;
         save(K_DRAW, draw);
-        localStorage.setItem('soygacha_gift_v1', key);   // marked only when actually granted
+        used.push(key);
+        localStorage.setItem('soygacha_gift_v1', JSON.stringify(used));   // actually granted만 기록
       }
     }catch(e){}
     if(history.replaceState) history.replaceState(null, '', location.pathname);
@@ -907,6 +938,107 @@
     if(wishOpen && Date.now() - wishStart > 160) finishWish();
   });
 
+  /* ---------------- wish cutscene : video ---------------- */
+  /* 드래곤빌리지3 뽑기 연출(820x1280, 12s).
+     앞 0s부터 순수 연출(마법진 → 신전 → 빛 폭발)이고, 11.4s에서 화면이 새하얗게
+     포화되므로 거기서 끊어 리빌 모달로 넘긴다. 결과/UI 장면은 영상에 없다. */
+  var VIDEO_START = 0.0, VIDEO_END = 11.4;
+  var wishVid = $('wishVid'), wishVidWrap = $('wishVidWrap');
+  var VID_OK = false;
+  if(!EMBED && wishVid && wishVidWrap){
+    try{
+      var canMp4 = wishVid.canPlayType ? wishVid.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"') : '';
+      if(canMp4){
+        wishVid.addEventListener('error', function(){ VID_OK = false; });
+        wishVid.addEventListener('ended', function(){ if(vidOpen) finishVid(); });
+        wishVid.src = 'wish.mp4';
+        VID_OK = true;
+      }
+    }catch(e){ VID_OK = false; }
+  }
+
+  var vidChar = null, vidOpen = false, vidStart = 0, vidRAF = 0, vidHaptic = 0;
+
+  function startWishVideo(ch){
+    if(!VID_OK) return false;
+    vidChar = ch; vidOpen = true; vidStart = Date.now();
+    try{ wishVid.currentTime = VIDEO_START; }catch(e){}
+    wishVid.muted = !SND.isOn();      // 소리 끔 상태면 영상도 무음
+    wishVidWrap.hidden = false;
+    wishVidWrap.classList.remove('hide','wh');
+    void wishVidWrap.offsetWidth;
+    wishVidWrap.classList.add('on');
+
+    var pr = null;
+    try{ pr = wishVid.play(); }catch(e){ pr = null; }
+    if(!pr){ fallbackWishVideo(); return true; }
+    if(pr.catch){
+      pr.catch(function(){
+        if(!vidOpen) return;
+        if(!wishVid.muted){                 // 유소리 재생이 막히면 무음으로 한 번 더
+          wishVid.muted = true;
+          var p2 = null;
+          try{ p2 = wishVid.play(); }catch(e){ p2 = null; }
+          if(p2 && p2.catch){ p2.catch(function(){ fallbackWishVideo(); }); return; }
+          if(p2) return;
+        }
+        fallbackWishVideo();
+      });
+    }
+
+    if(vidRAF) cancelAnimationFrame(vidRAF);
+    vidRAF = requestAnimationFrame(vidTick);
+    vidHaptic = setTimeout(function(){     // 빛이 터지는 지점에 짧은 진동
+      if(navigator.vibrate){ try{ navigator.vibrate([18,26,40]); }catch(e){} }
+    }, 8600);
+    return true;
+  }
+
+  function vidTick(){
+    if(!vidOpen) return;
+    if(wishVid.currentTime >= VIDEO_END - 0.015 || wishVid.ended){ finishVid(); return; }
+    if(wishVid.currentTime >= 10.9) wishVidWrap.classList.add('wh');
+    vidRAF = requestAnimationFrame(vidTick);
+  }
+
+  function stopVidTimers(){
+    if(vidRAF){ cancelAnimationFrame(vidRAF); vidRAF = 0; }
+    if(vidHaptic){ clearTimeout(vidHaptic); vidHaptic = 0; }
+    try{ wishVid.pause(); }catch(e){}
+  }
+
+  /* 영상을 쓸 수 없을 때(단일파일 EMBED·로드/재생 실패)는 기존 컷신으로 폴백 */
+  function fallbackWishVideo(){
+    if(!vidOpen && !vidChar) return;
+    vidOpen = false;
+    stopVidTimers();
+    var ch = vidChar; vidChar = null;
+    wishVidWrap.hidden = true;
+    wishVidWrap.classList.remove('on','hide','wh');
+    if(ch){ SND.sweep(); playWish(ch); }
+    else { busy = false; }
+  }
+
+  function finishVid(){
+    if(!vidOpen) return;
+    vidOpen = false;
+    stopVidTimers();
+    var ch = vidChar; vidChar = null;
+    if(ch) reveal(ch);                 // 하얗게 터진 화면 위로 리빌 모달이 이어짐
+    wishVidWrap.classList.add('hide');
+    setTimeout(function(){
+      wishVidWrap.hidden = true;
+      wishVidWrap.classList.remove('on','hide','wh');
+    }, 260);
+  }
+
+  wishVidWrap.addEventListener('pointerup', function(){
+    if(vidOpen && Date.now() - vidStart > 180) finishVid();
+  });
+  wishVidWrap.addEventListener('click', function(){
+    if(vidOpen && Date.now() - vidStart > 180) finishVid();
+  });
+
   /* ---------------- render deck ---------------- */
   var DECK = [];
   var busy = false;
@@ -1022,10 +1154,9 @@
     var wrap = btn.closest ? btn.closest('.cardwrap') : null;
     if(wrap) wrap.classList.add('lift');
     burst(cx, cy, 0.7);
-    SND.sweep();
     if(navigator.vibrate){ try{ navigator.vibrate(14); }catch(e){} }
 
-    playWish(ch);
+    if(!startWishVideo(ch)){ SND.sweep(); playWish(ch); }
   }
 
   /* ---------------- reveal ---------------- */
