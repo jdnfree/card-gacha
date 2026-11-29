@@ -379,8 +379,8 @@
 
 <div class="fx" id="fx"></div>
 
-<!-- wish cutscene : video (웹 배포판) -->
-<div id="wishVidWrap" hidden aria-hidden="true">
+<!-- wish cutscene : video (웹 배포판). 아이폰이 미리 받아두도록 display:none 대신 투명 레이어로 둔다 -->
+<div id="wishVidWrap" aria-hidden="true">
   <video id="wishVid" playsinline webkit-playsinline preload="auto" muted></video>
   <div class="vskip" id="vSkip">터치해서 건너뛰기</div>
 </div>
@@ -952,6 +952,7 @@
         wishVid.addEventListener('error', function(){ VID_OK = false; });
         wishVid.addEventListener('ended', function(){ if(vidOpen) finishVid(); });
         wishVid.src = 'wish.mp4';
+        try{ wishVid.load(); }catch(e){}
         VID_OK = true;
       }
     }catch(e){ VID_OK = false; }
@@ -964,7 +965,7 @@
     vidChar = ch; vidOpen = true; vidStart = Date.now();
     try{ wishVid.currentTime = VIDEO_START; }catch(e){}
     wishVid.muted = !SND.isOn();      // 소리 끔 상태면 영상도 무음
-    wishVidWrap.hidden = false;
+    wishVidWrap.setAttribute('aria-hidden', 'false');
     wishVidWrap.classList.remove('hide','wh');
     void wishVidWrap.offsetWidth;
     wishVidWrap.classList.add('on');
@@ -1013,8 +1014,8 @@
     vidOpen = false;
     stopVidTimers();
     var ch = vidChar; vidChar = null;
-    wishVidWrap.hidden = true;
-    wishVidWrap.classList.remove('on','hide','wh');
+    wishVidWrap.classList.remove('on');
+    wishVidWrap.setAttribute('aria-hidden', 'true');
     if(ch){ SND.sweep(); playWish(ch); }
     else { busy = false; }
   }
@@ -1027,8 +1028,9 @@
     if(ch) reveal(ch);                 // 하얗게 터진 화면 위로 리빌 모달이 이어짐
     wishVidWrap.classList.add('hide');
     setTimeout(function(){
-      wishVidWrap.hidden = true;
       wishVidWrap.classList.remove('on','hide','wh');
+      wishVidWrap.setAttribute('aria-hidden', 'true');
+      try{ wishVid.currentTime = VIDEO_START; }catch(e){}   // 다음 뽑기를 위해 첫 프레임으로
     }, 260);
   }
 
