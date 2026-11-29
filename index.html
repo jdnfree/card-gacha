@@ -448,7 +448,21 @@
   .cell.open{padding:0;border:0;font:inherit;appearance:none;-webkit-appearance:none;cursor:pointer}
   .cell.open:active{transform:scale(.96)}
   .cell.open:focus-visible{outline:2px solid #ffd98f;outline-offset:2px}
-  .empty{grid-column:1/-1;padding:28px 10px;text-align:center;font-size:13.5px;color:#cba8e0;line-height:1.6}
+  .grid.emptygrid{align-content:center}
+  .empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:24px 16px 40px;text-align:center}
+  .empty .ebox{width:min(46vw,164px);aspect-ratio:1/1;border-radius:26px;display:grid;place-items:center;
+    position:relative;overflow:hidden;
+    background:radial-gradient(72% 62% at 50% 38%,rgba(150,68,190,.42) 0%,rgba(38,10,58,.94) 74%);
+    box-shadow:inset 0 0 0 1.5px rgba(198,148,255,.28),0 12px 26px rgba(6,0,14,.5),0 0 22px rgba(255,140,225,.16)}
+  .empty .ebox:before{content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(45deg,rgba(255,255,255,0),rgba(255,255,255,0) 7px,rgba(255,255,255,.035) 7px,rgba(255,255,255,.035) 14px)}
+  .empty .ebox b{position:relative;font-size:56px;font-weight:900;line-height:1;color:rgba(255,214,160,.6);
+    text-shadow:0 0 20px rgba(255,180,120,.5),0 3px 4px rgba(16,0,28,.85)}
+  .empty .etxt{margin-top:22px}
+  .empty .etxt b{display:block;font-size:19px;font-weight:900;letter-spacing:-.5px;line-height:1.4;color:#ffe4f8;
+    text-shadow:0 1px 4px rgba(14,0,26,.7),0 0 14px rgba(255,120,205,.28)}
+  .empty .etxt span{display:block;margin-top:7px;font-size:14px;font-weight:800;letter-spacing:-.2px;color:#cba8e0}
   .foot{grid-column:1/-1;margin-top:12px;padding:6px 2px 0;text-align:center;font-size:12.5px;font-weight:800;
     color:#c9a6e0;letter-spacing:-.2px;line-height:1.5}
 
@@ -572,7 +586,7 @@
         <button type="button" class="close" id="dexClose" aria-label="도감 닫기">✕</button>
       </div>
       <div class="prog" aria-hidden="true"><i id="dexBar"></i></div>
-      <p class="dextip">카드를 콕 누르면 크게 볼 수 있어요</p>
+      <p class="dextip" id="dexTip">카드를 콕 누르면 크게 볼 수 있어요</p>
       <div class="grid" id="grid"></div>
     </div>
   </div>
@@ -1387,30 +1401,39 @@
 
     var grid = $('grid');
     grid.innerHTML = '';
-    CHARS.forEach(function(c){
-      var got = collected.indexOf(c.id) >= 0;
-      var cell;
-      if(got){
-        cell = document.createElement('button');
+
+    // 해금된 카드만, 최근에 뽑은 카드부터 위에서부터 3열로 깐다
+    var mine = [];
+    for(var i = collected.length - 1; i >= 0; i--){
+      var c = byId[collected[i]];
+      if(c) mine.push(c);
+    }
+
+    if(!mine.length){
+      grid.className = 'grid emptygrid';
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.innerHTML =
+        '<div class="ebox" aria-hidden="true"><b>?</b></div>' +
+        '<div class="etxt"><b>아직 모은 카드가 없어요!</b><span>카드를 뽑아 보세요</span></div>';
+      grid.appendChild(empty);
+      $('dexTip').hidden = true;
+    } else {
+      grid.className = 'grid';
+      $('dexTip').hidden = false;
+      mine.forEach(function(c){
+        var cell = document.createElement('button');
         cell.type = 'button';
         cell.className = 'cell open';
         cell.setAttribute('aria-label', esc(c.name) + ' 크게 보기');
         cell.title = c.name + ' 크게 보기';
         cell.innerHTML = '<img loading="lazy" src="'+imgSrc(c.id)+'" alt="'+esc(c.name)+'"><div class="cn">'+esc(c.name)+'</div>';
         cell.addEventListener('click', function(){ openDetail(c); });
-      } else {
-        cell = document.createElement('div');
-        cell.className = 'cell locked';
-        cell.innerHTML = '<span>?</span>';
-        cell.title = '아직 못 만난 친구';
-      }
-      grid.appendChild(cell);
-    });
-    if(!tot) grid.innerHTML = '<div class="empty">아직 없어요!</div>';
-    if(tot){
+        grid.appendChild(cell);
+      });
       var foot = document.createElement('div');
       foot.className = 'foot';
-      var more = tot - n;
+      var more = tot - mine.length;
       foot.textContent = more > 0 ? (more + '종 더 모을 수 있어요') : '여기 친구들은 다 만났어요!';
       grid.appendChild(foot);
     }
