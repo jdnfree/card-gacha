@@ -555,7 +555,7 @@
 <header>
   <h1>소이 카드뽑기</h1>
   <div class="hud">
-    <div class="pill" id="chances"><span class="heartcount" id="hearts">❤️❤️❤️</span><b id="cntText">3</b></div>
+    <div class="pill" id="chances"><span class="heartcount" id="hearts">❤️❤️❤️❤️❤️</span><b id="cntText">5</b></div>
     <button type="button" class="pill dex" id="openDex">📖 도감 <b id="dexCnt">0/421</b></button>
     <button type="button" class="pill snd" id="sndBtn" aria-label="소리 끄기" aria-pressed="true">🔊</button>
   </div>
@@ -663,6 +663,7 @@
 
   var K_DRAW = 'soygacha_draw_v1';
   var K_COL  = 'soygacha_collected_v1';
+  var PER_DAY = 5;                    // 하루 기본 뽑기 횟수
 
   var CAT_COLORS = {
     '티니핑':['#ff8fc4','#c98cff'],
@@ -1250,7 +1251,7 @@
   var DECK = [];
   var busy = false;
 
-  function remaining(){ return Math.max(0, 3 - draw.n); }
+  function remaining(){ return Math.max(0, PER_DAY - draw.n); }
   function uncollected(){ return CHARS.filter(function(c){ return collected.indexOf(c.id) < 0; }); }
   function pickPool(pool, n){
     var a = pool.slice();
@@ -1265,7 +1266,7 @@
 
     // HUD
     var hearts = '';
-    for(var i=0;i<3;i++) hearts += (i < rem) ? '❤️' : '🤍';
+    for(var i=0;i<PER_DAY;i++) hearts += (i < rem) ? '❤️' : '🤍';
     $('hearts').textContent = hearts;
     $('cntText').textContent = String(rem);
     $('dexCnt').textContent = collected.length + '/' + TOTAL;
@@ -1386,7 +1387,7 @@
     im.alt = ch.name;
 
     if(collected.indexOf(ch.id) < 0) collected.push(ch.id);
-    draw.n = Math.min(3, draw.n + 1);
+    draw.n = Math.min(PER_DAY, draw.n + 1);
     save(K_COL, collected);
     save(K_DRAW, draw);
 
